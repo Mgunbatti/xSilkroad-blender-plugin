@@ -18,7 +18,7 @@ from .asset_binary import BinaryReader
 def debug_print(*args):
     pass
 
-def parse_dof(contents):
+def parse_dof(contents, offsets=None):
 	br = BinaryReader(contents)
 	if br.ReadAscii(12) != "JMXVDOF 0101":
 		raise ValueError("Invalid DOF signature")
@@ -39,10 +39,17 @@ def parse_dof(contents):
 		block = {'index':i}
 		data['blocks'].append(block)
 
+		if offsets is not None:
+			offsets[f'block[{i}].path'] = (br.Position, 'str')
 		block['path'] = br.ReadAscii(br.ReadUInt())
+		if offsets is not None:
+			offsets[f'block[{i}].name'] = (br.Position, 'str')
 		block['name'] = br.ReadAscii(br.ReadUInt())
 		br.SeekRead(4,1)
 		x,z,y = br.ReadFloat(),br.ReadFloat(),br.ReadFloat()
+		if offsets is not None:
+			offsets[f'block[{i}].position_xzy'] = (br.Position - 12, '3f')
+			offsets[f'block[{i}].yaw'] = (br.Position, 'f')
 		block['position'] = [x,y,z]
 		block['yaw'] = br.ReadFloat()
 		block['is_entrance'] = br.ReadUInt() != 0
@@ -75,9 +82,16 @@ def parse_dof(contents):
 			obj = {}
 			block['objects'].append(obj)
 
+			if offsets is not None:
+				offsets[f'block[{i}].object[{j}].name'] = (br.Position, 'str')
 			obj['name'] = br.ReadAscii(br.ReadUInt())
+			if offsets is not None:
+				offsets[f'block[{i}].object[{j}].path'] = (br.Position, 'str')
 			obj['path'] = br.ReadAscii(br.ReadUInt())
 			x,z,y = br.ReadFloat(),br.ReadFloat(),br.ReadFloat()
+			if offsets is not None:
+				for k, field in enumerate(('position_xzy', 'rotation_xzy', 'scale_xzy')):
+					offsets[f'block[{i}].object[{j}].{field}'] = (br.Position - 12 + k*12, '3f')
 			obj['position'] = [x,y,z]
 			x,z,y = br.ReadFloat(),br.ReadFloat(),br.ReadFloat()
 			obj['rotation'] = [x,y,z]
@@ -96,7 +110,7 @@ def parse_dof(contents):
 
 	return data
 
-def parse_nvm(contents):
+def parse_nvm(contents, offsets=None):
 	br = BinaryReader(contents)
 	if br.ReadAscii(12) != "JMXVNVM 1000":
 		raise ValueError("Invalid NVM signature")
@@ -116,6 +130,10 @@ def parse_nvm(contents):
 	for i in range(count):
 		# read object data
 		obj = {}
+		if offsets is not None:
+			offsets[f'object[{i}].asset_id'] = (br.Position, 'I')
+			offsets[f'object[{i}].position_xzy'] = (br.Position + 4, '3f')
+			offsets[f'object[{i}].yaw'] = (br.Position + 18, 'f')
 		obj['asset_id'] = br.ReadUInt()
 
 		x,z,y = br.ReadFloat(),br.ReadFloat(),br.ReadFloat()
@@ -208,6 +226,10 @@ def parse_nvm(contents):
 				debug_print('error index',cellIdx)
 
 	# TileMap
+	if offsets is not None:
+		for y in range(96):
+			for x in range(96):
+				offsets[f'tile[{y},{x}]'] = (br.Position + 8*(96*y+x) + 6, 'H')
 	heightmap_faces = data['heightmap_faces']
 	for i in range(96):
 		for j in range(96):
@@ -218,6 +240,9 @@ def parse_nvm(contents):
 			heightmap_faces.append(face)
 
 	# HeightMap
+	if offsets is not None:
+		for y in range(97):
+			offsets[f'height_row[{y}]'] = (br.Position + 97*4*y, '97f')
 	heightmap = data['heightmap_vertices']
 	for y in range(97):
 		for x in range(97):

@@ -1,8 +1,8 @@
 schema_version = "1.0.0"
 id = "silkroad_pk2_bridge"
-version = "3.0.0"
+version = "3.1.0"
 name = "Silkroad PK2 Editor"
-tagline = "Import Silkroad PK2 assets and export FBX with PNG textures"
+tagline = "Edit Silkroad meshes, rigs, animations, maps and textures"
 maintainer = "Silkroad PK2 Editor contributors"
 type = "add-on"
 tags = ["Import-Export"]
@@ -10,5 +10,5 @@ blender_version_min = "4.2.0"
 license = ["SPDX:GPL-3.0-or-later"]
 
 [permissions]
-files = "Read PK2 assets and save BLEND, FBX, PNG and backed-up BMS"
+files = "Edit game resources, export files and back up PK2 archives"
 network = "Install PK2API when requested from the panel"

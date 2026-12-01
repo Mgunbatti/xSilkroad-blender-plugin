@@ -8,6 +8,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
 import os
+import hashlib
+from contextlib import contextmanager
+from . import native_formats
 from pathlib import Path, PurePosixPath
 import shutil
 import struct
@@ -353,7 +356,31 @@ def unique_backup_path(archive: Path) -> Path:
     return candidate
 
 
-def replace_pk2_entry_safely(archive: str | Path, inner: str, data: bytes, key: str = '169841', *, backend=None):
+@contextmanager
+def _archive_write_lock(archive):
+    # Advisory OS lock releases on process exit. The reusable one-byte lock is outside the game folder.
+    token = hashlib.sha256(os.path.normcase(str(archive)).encode()).hexdigest()
+    with open(Path(tempfile.gettempdir()) / ('silkroad-' + token + '.lock'), 'a+b') as lock:
+        if lock.tell() == 0:
+            lock.write(b'0')
+            lock.flush()
+        lock.seek(0)
+        if os.name == 'nt':
+            import msvcrt
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+
+
+def replace_pk2_entry_safely(archive: str | Path, inner: str, data: bytes, key: str = '169841', *, backend=None, expected_hash=None, raw_entry=False):
+    archive = Path(archive).resolve()
+    with _archive_write_lock(archive):
+        return _replace_locked(archive, inner, data, key, backend, expected_hash, raw_entry)
+
+
+def _replace_locked(archive, inner, data, key, backend, expected_hash, raw_entry):
     """Replace one existing asset, backup + staging + read-back check.
 
     Full backup is obligatory. Copy to a new archive on same drive, update the
@@ -362,8 +389,23 @@ def replace_pk2_entry_safely(archive: str | Path, inner: str, data: bytes, key: 
     """
     archive = Path(archive).resolve()
     inner = normalize_path(inner)
-    if Path(inner).suffix.lower() != '.bms' or data[:12] != SIGNATURES['.bms']:
-        raise InvalidAsset('PK2 write-back currently supports valid BMS meshes only')
+    ext = Path(inner).suffix.lower()
+    if raw_entry and (ext in native_formats.EDITABLE or not expected_hash):
+        raise InvalidAsset('Use the native editor for known formats. Raw edits require a source fingerprint.')
+    if ext not in native_formats.EDITABLE and not raw_entry:
+        raise InvalidAsset('No native writer for ' + ext)
+    native_formats.header(ext, data)
+    if ext in native_formats.STRUCTURED:
+        try:
+            if ext == '.ban':
+                native_formats.read_ban(data)
+            else:
+                native_formats.fields(ext, data)
+        except (ValueError, IndexError, struct.error) as exc:
+            raise InvalidAsset(f'Invalid {ext} file: {exc}') from exc
+    if ext in native_formats.TEXTURES:
+        from .native_texture import layout
+        layout(data)
     if backend is None:
         from pk2api import Pk2Stream
         backend = Pk2Stream
@@ -374,10 +416,11 @@ def replace_pk2_entry_safely(archive: str | Path, inner: str, data: bytes, key: 
     with backend(str(archive), key, read_only=True) as original:
         target = original.get_file(inner)
         if target is None:
-            raise FileNotFoundError(f'Original BMS not found in PK2: {inner}')
+            raise FileNotFoundError(f'Original file not found in PK2: {inner}')
         old = target.get_content()
-        if not old.startswith(SIGNATURES['.bms']):
-            raise InvalidAsset('The archive entry is not a valid BMS file')
+        native_formats.header(ext, old)
+        if expected_hash is not None and hashlib.sha256(old).hexdigest() != expected_hash:
+            raise InvalidAsset('The archive entry changed after opening. Reopen it before writing.')
     stat = shutil.disk_usage(archive.parent)
     # Full copy + separate backup: approximately double the existing archive size.
     estimated = 2 * archive.stat().st_size + len(data) + (64 * 1024 * 1024)
@@ -396,7 +439,7 @@ def replace_pk2_entry_safely(archive: str | Path, inner: str, data: bytes, key: 
         with backend(str(stage), key, read_only=True) as reopened:
             entry = reopened.get_file(inner)
             if entry is None or entry.get_content() != data:
-                raise OSError('PK2 BMS verification failed after writing')
+                raise OSError('PK2 entry verification failed after writing')
         # Make backup before swap. Never overwrite an existing backup.
         with open(archive, 'rb') as source, open(backup, 'xb') as output:
             shutil.copyfileobj(source, output, length=1024 * 1024)

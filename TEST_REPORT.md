@@ -1,5 +1,11 @@
 # Validation report
 
+## 3.1.0 native editing
+
+Blender 5.2.2 on Windows. 74 offline tests cover the existing pipeline plus text encoding, stale-source conflicts, BSR section relocation and DXT1/3/5 block and mip edits. The Blender integration test used a disposable PK2 assembled from vSRO 1.188 assets and synthetic text and binary entries. Unedited BSK, BAN, BSR, BMT, full-grid NVM, DOF, DDJ, text and hex exports matched the source bytes. For each document, the edited loose export matched the reopened PK2 entry and the backup contained the preceding entry. The BMS test moved a vertex, wrote the mesh and imported the replacement again.
+
+Game-client playback and original iSRO data remain unverified.
+
 ## 3.0.0 client edition
 
 - All 70 offline tests passed using Blender's Python on Windows.

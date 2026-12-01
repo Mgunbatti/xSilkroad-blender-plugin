@@ -2,7 +2,7 @@
 
 ## Kurulum
 
-Blender'da **Edit → Preferences → Get Extensions → Install from Disk** yolundan `Silkroad_PK2_Editor_v3_0_0.zip` dosyasını kurun. Eski sürüm etkinse önce devre dışı bırakın. Aynı dosya biçimlerini açan başka eklentiler kayıt çakışmasına yol açabilir.
+Blender'da **Edit → Preferences → Get Extensions → Install from Disk** yolundan `Silkroad_PK2_Editor_v3_1_0.zip` dosyasını kurun. Eski sürüm etkinse önce devre dışı bırakın. Aynı dosya biçimlerini açan başka eklentiler kayıt çakışmasına yol açabilir.
 
 3D Viewport'ta **N** tuşuna basıp **Silkroad** sekmesini açın. Gerekiyorsa **PK2 Motorunu Kur** düğmesini kullanın. Motor kurulumu internet bağlantısı gerektirir.
 
@@ -10,7 +10,7 @@ Blender'da **Edit → Preferences → Get Extensions → Install from Disk** yol
 
 Panelden **vSRO** veya **iSRO** profilini seçin. Her profilin arşiv yolu ve anahtarı Blender sahnesinde ayrı saklanır. **Data.pk2** dosyasını seçin ve taramanın tamamlanmasını bekleyin. Aynı klasördeki Map.pk2, Media.pk2 ve Particles.pk2 dosyaları bağlı dosyaları bulmak için okunur. Harita dokularının yüklenmesi için Map.pk2 dosyasının da bulunması gerekir.
 
-Klasörlerde gezinin veya dosya adıyla arama yapın. BSR, BMS, BSK, BAN, NVM ve DOF dosyalarının adına tıklayarak içe aktarabilirsiniz. Satırı seçip **Seçili Modeli Blender’a Aktar** düğmesini de kullanabilirsiniz.
+Listeden satırı seçin. Önizleme için içe aktarma düğmesini kullanın.
 
 ## Modeller ve animasyonlar
 
@@ -26,7 +26,20 @@ Dokulu model veya karakter yüklemek için **BSR** dosyasını seçin. Mesh, mat
 
 Sahneyi `.blend` olarak kaydedebilir veya **FBX + PNG** olarak dışa aktarabilirsiniz. FBX için mesh ve gerekiyorsa iskeleti birlikte seçin. FBX dosyasını yanındaki doku klasörüyle birlikte taşıyın.
 
-BMS dosyaları PK2 arşivine geri yazılabilir. İşlemden önce arşiv yedeklenir ve yazılan dosya doğrulanır. Diğer beş biçim için PK2'ye geri yazma desteği yoktur.
+Bir satır seçip **Oyun dosyasını düzenle** düğmesine basın. **Oyun dosyasını dışa aktar** ayrı bir dosya oluşturur. **Düzenlemeyi PK2’ye kaydet** kaynak arşivi yedekler ve yeni baytları doğrular.
+
+| Dosya | Blender’da düzenleme |
+|---|---|
+| BMS | Mesh ve UV. PK2’ye yazmak için sahnedeki kaynak mesh’i seçin. |
+| BAN | Önce karakterin armature nesnesini seçin. Klip açılınca Action Editor üzerinden konum ve quaternion anahtarlarını düzenleyin. FPS, süre ve döngü bilgisi için **Gelişmiş → Dosya alanlarını düzenle** yolunu kullanın. |
+| BSK | Kemiklerin dinlenme pozunu Edit Mode’da değiştirin. Bu akış mevcut kemik adlarını ve hiyerarşiyi kullanır. |
+| BSR / BMT | Modelin mesh, iskelet ve animasyon yollarını veya materyalin renk, parlaklık ve doku alanlarını Text Editor içinde değiştirin. |
+| NVM | 97 × 97 arazide yükseklikleri, yüzlerin tile_id değerlerini ve mevcut nesne yerleşimlerini değiştirin. |
+| DOF | Blokları ve zindan nesnelerini sahnedeki oklarla taşıyın veya döndürün. Nesne ölçekleri de düzenlenebilir. |
+| DDJ / DDS | 2D DXT1, DXT3 ve DXT5 dokuları Image Editor’da boyayın. Yazıcı mip seviyelerini ve sıkıştırma biçimini korur. |
+| Metin ve diğer dosyalar | TXT ve CSV gibi dosyaları metin olarak düzenleyin. Bilinmeyen biçimlerde 2 MiB’a kadar hex düzenleme seçeneği vardır. |
+
+Metin ve görüntü editörlerinde kayıt düğmeleri **N → Silkroad** sekmesindedir. 3D görünüme **Shift + F5** ile dönülür. NVM ve DOF düzenleyicileri mevcut kayıtlarla çalışır. Yürünebilirlik grafiği yeniden üretilmez. Oyun içinde ve özgün iSRO istemcisinde doğrulama bekleniyor.
 
 ## Dosya arama ve bağımlılıklar
 

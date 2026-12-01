@@ -3,7 +3,7 @@
 bl_info = {
     'name': 'Silkroad PK2 Editor',
     'author': 'Silkroad PK2 Editor contributors',
-    'version': (3, 0, 0),
+    'version': (3, 1, 0),
     'blender': (4, 2, 0),
     'location': 'View3D > Sidebar > Silkroad',
     'description': 'Open PK2 in Blender, import models, export blend/fbx and safely update BMS',
@@ -26,6 +26,7 @@ from bpy.props import (BoolProperty, CollectionProperty, EnumProperty, FloatProp
 from bpy.types import Operator, OperatorFileListElement, Panel, PropertyGroup, UIList
 from bpy_extras.io_utils import ImportHelper, ExportHelper
 
+from . import native_editor, native_formats
 from . import JellyBMS, JellyBSK, JellyBAN, JellyBSR, JellyDOF, JellyNVM
 from .i18n import translate, translate_error
 from .fbx_texture_export import export_fbx_with_textures, export_animation_bundle
@@ -448,13 +449,15 @@ def _switch_client(props, context):
 
 
 class SilkroadEditorSettings(PropertyGroup):
+    native_document: PointerProperty(type=bpy.types.Text)
+    show_advanced: BoolProperty(default=False)
     client: EnumProperty(name='Client', items=[('VSRO', 'vSRO', ''), ('ISRO', 'iSRO', '')],
                          default='VSRO', update=_switch_client)
     previous_client: StringProperty(default='VSRO', options={'HIDDEN'})
     other_archive: StringProperty(subtype='FILE_PATH', options={'HIDDEN'})
     other_key: StringProperty(default='169841', subtype='PASSWORD', options={'HIDDEN'})
     search_format: EnumProperty(name='Format', items=[('ALL', '*', 'All file types')] +
-                                [(ext[1:].upper(), ext[1:].upper(), '') for ext in sorted(SUPPORTED_EXTS)],
+                                [(ext[1:].upper(), ext[1:].upper(), '') for ext in sorted(native_formats.EDITABLE)],
                                 default='ALL')
     language: EnumProperty(name='Language', description='Choose the add-on interface language',
                            items=[('EN', 'English', 'English interface'),
@@ -486,11 +489,7 @@ class SILKROAD_UL_ArchiveRows(UIList):
     def draw_item(self, context, layout, data, item, icon, active_data, active_propname, index):
         if self.layout_type in {'DEFAULT', 'COMPACT'}:
             row = layout.row(align=True)
-            if not item.is_folder and Path(item.path).suffix.lower() in SUPPORTED_EXTS:
-                button = row.operator('silkroad_editor.import_selected', text=item.name, icon='IMPORT', emboss=False)
-                button.entry_index = index
-            else:
-                row.label(text=item.name, icon='FILE_FOLDER' if item.is_folder else 'FILE')
+            row.label(text=item.name, icon='FILE_FOLDER' if item.is_folder else 'FILE')
             if not item.is_folder:
                 row.label(text=f'{item.size / 1024:.0f} KB' if item.size < 1048576 else f'{item.size / 1048576:.1f} MB')
         else:
@@ -940,13 +939,28 @@ class SILKROAD_PT_Editor(Panel):
             box.label(text=_t('Search results (max 250)', props))
         row = box.row(align=True)
         row.enabled = not props.loading and _session is not None
-        row.operator('silkroad_editor.navigate', text=_t('Open Folder', props), icon='FILE_FOLDER').action = 'ENTER'
-        box.prop(props, 'load_animations', text=_t('Include animations', props))
-        box.prop(props, 'load_map_objects', text=_t('Include map objects', props))
-        import_col = box.column()
-        import_col.enabled = not props.loading and _session is not None
-        import_col.operator('silkroad_editor.import_selected', text=_t('Import Selected Model', props), icon='IMPORT')
-        import_col.operator('silkroad_editor.inspect_asset', text=_t('Check dependencies', props), icon='VIEWZOOM')
+        idx = getattr(props, 'selected_index', -1)
+        entry = props.entries[idx] if 0 <= idx < len(getattr(props, 'entries', ())) else None
+        ext = Path(entry.path).suffix.lower() if entry and not entry.is_folder else ''
+        if not entry or entry.is_folder:
+            row.operator('silkroad_editor.navigate', text=_t('Open Folder', props), icon='FILE_FOLDER').action = 'ENTER'
+        if ext == '.bsr':
+            box.prop(props, 'load_animations', text=_t('Include animations', props))
+        if ext in ('.nvm', '.dof'):
+            box.prop(props, 'load_map_objects', text=_t('Include map objects', props))
+        if entry and not entry.is_folder:
+            if ext in SUPPORTED_EXTS:
+                box.operator('silkroad_editor.import_selected', text=_t('Import Selected Model', props), icon='IMPORT')
+            if ext in native_formats.EDITABLE:
+                box.operator('silkroad_editor.edit_native', text=_t('Edit native file', props), icon='GREASEPENCIL')
+                box.prop(props, 'show_advanced', text=_t('Advanced', props))
+                if props.show_advanced:
+                    if ext in SUPPORTED_EXTS:
+                        box.operator('silkroad_editor.inspect_asset', text=_t('Check dependencies', props))
+                    if ext in ('.ban', '.bsk', '.nvm', '.dof'):
+                        box.operator('silkroad_editor.edit_native', text=_t('Edit native fields', props)).fields_only = True
+            elif entry.size <= 2 * 1024 * 1024:
+                box.operator('silkroad_editor.edit_native', text=_t('Edit bytes (hex)', props)).hex_mode = True
         box = layout.box()
         box.label(text=_t('3. Edit / Save', props), icon='EDITMODE_HLT')
         row = box.row(align=True)
@@ -957,7 +971,8 @@ class SILKROAD_PT_Editor(Panel):
                               path=context.active_object.get('silkroad_pk2_entry', '')[:49]))
         box.operator('silkroad_editor.save_bms_to_pk2',
                      text=_t('Save Selected Mesh to PK2', props), icon='FILE_TICK')
-        box.label(text=_t('PK2 write-back currently supports BMS meshes only.', props))
+        if getattr(props, 'native_document', None):
+            native_editor.draw_document(box, props)
 
 
 class SILKROAD_OT_CancelScan(Operator):
@@ -979,7 +994,7 @@ _CLASSES = (SilkroadEntry, SilkroadEditorSettings, SILKROAD_UL_ArchiveRows,
             SILKROAD_OT_Navigate, SILKROAD_OT_Search, SILKROAD_OT_ImportFromPk2,
             SILKROAD_OT_SaveBmsToPk2, SILKROAD_OT_SaveBlend,
             SILKROAD_OT_ExportFBX, SILKROAD_OT_InspectAsset,
-            SILKROAD_PT_Editor)
+            *native_editor.CLASSES, SILKROAD_PT_Editor)
 
 
 def register():

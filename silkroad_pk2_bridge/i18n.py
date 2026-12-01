@@ -6,6 +6,14 @@ changing Blender's global language. Keep interpolation placeholders identical.
 """
 
 TURKISH = {
+    'Edit bytes (hex)': 'Baytları düzenle (hex)',
+    'Edit native file': 'Oyun dosyasını düzenle',
+    'Edit native fields': 'Dosya alanlarını düzenle',
+    'Advanced': 'Gelişmiş',
+    'Export edited game file': 'Oyun dosyasını dışa aktar',
+    'Write edited file to PK2': 'Düzenlemeyi PK2’ye kaydet',
+    'Open editor': 'Editörü aç',
+    'Editing {path}': 'Düzenleniyor: {path}',
     'Check dependencies': 'Bağımlılıkları kontrol et',
     'Select a supported asset first.': 'Önce desteklenen bir dosya seç.',
     'Open the source client archive before saving this mesh.': 'Bu mesh’i kaydetmek için kaynak istemcinin arşivini aç.',

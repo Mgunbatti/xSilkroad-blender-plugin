@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.1.0
+
+- Edit animations, rigs, model references, materials, terrain, dungeons, textures and text inside Blender. Export loose game files or write verified replacements to a backed-up PK2.
+- Add hex editing for small unrecognized entries and show import options for the selected format.
+
 ## 3.0.0
 
 - Remove UE project, terrain and character transfers and the bundled editor bridge.
