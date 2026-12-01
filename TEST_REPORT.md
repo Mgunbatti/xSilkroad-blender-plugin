@@ -1,8 +1,21 @@
-# Validation report — v2.5.1
+# Validation report
+
+## 3.0.0 client edition
+
+- All 70 offline tests passed using Blender's Python on Windows.
+- Blender 5.2.2 built and installed the extension ZIP in an isolated profile. The native import operator registered successfully.
+- With the vSRO 1.188 Data.pk2 open read-only, a format-filtered search found `res/mob/asiam/archer.bsr`. Dependency inspection resolved 26 files with zero warnings. Import created four objects and 15 actions. Switching to iSRO cleared the session. Switching back reopened the vSRO archive with the saved key.
+- Numbered PK2 discovery and lookup priority were exercised with fixtures. Validation with an original iSRO client is pending.
+
+To reproduce the client check with the PK2 engine installed, run `blender -b --factory-startup --python-exit-code 1 -P tests/blender_client_smoke.py -- VSRO /path/to/Data.pk2`. The same check accepts `ISRO` and its Data.pk2.
+
+## Historical results
+
+### v2.5.1
 
 Test environment: Windows, Blender 5.2.2 LTS and Unreal Engine 5.8.3. Real asset tests used Holigan PK2 archives opened in read-only mode. Game binaries and exported game assets are excluded from the repository and extension source packages.
 
-## Current release — v2.5.1
+### v2.5.1 checks
 
 93 unit/regression tests passed. A native Blender registration check passed for nine session/selection states (18 operator polls), including folders, BSR, BMS, missing selection, scanning and active transfer. The installed extension was tested interactively: selecting a BSR enabled character transfer and opened the existing-project file selector. Both operators now have independent RNA registrations. The v2.5.0 real asset results below remain the transfer baseline; no new Unreal asset import was run for this availability fix.
 

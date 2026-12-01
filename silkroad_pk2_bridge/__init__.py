@@ -3,7 +3,7 @@
 bl_info = {
     'name': 'Silkroad PK2 Editor',
     'author': 'Silkroad PK2 Editor contributors',
-    'version': (2, 7, 0),
+    'version': (3, 0, 0),
     'blender': (4, 2, 0),
     'location': 'View3D > Sidebar > Silkroad',
     'description': 'Open PK2 in Blender, import models, export blend/fbx and safely update BMS',
@@ -45,7 +45,6 @@ _IMPORTERS = (
 _session = None
 _load_job = None
 _last_workspaces = []
-_ue_active_operator = None
 _progress_previews = None
 
 
@@ -212,7 +211,12 @@ def _stop_archive_load():
     """Cancel a pending scan. The worker owns & closes its temporary session."""
     global _load_job
     if _load_job is not None:
-        _load_job['cancel'].set()
+        job = _load_job
+        with job['lock']:
+            job['cancel'].set()
+            if job['session'] is not None:
+                job['session'].close()
+                job['session'] = None
         _load_job = None
 
 
@@ -244,7 +248,7 @@ def _start_archive_load(props):
     props.current_folder = ''
     props.search_mode = False
     _status(props, '{archive} is scanning in the background; Blender remains responsive...', archive=path.name)
-    job = dict(cancel=threading.Event(), done=False, session=None,
+    job = dict(cancel=threading.Event(), lock=threading.Lock(), done=False, session=None,
                error=None, blocks=0, archive=path.name, progress_supported=True, tick=0)
     _load_job = job
     key = props.key
@@ -264,11 +268,10 @@ def _start_archive_load(props):
                     job['blocks'] = count
                     job['archive'] = Path(pk2_path).name
             candidate = ArchiveSession(path, key, progress=on_progress)
-            if job['cancel'].is_set():
-                candidate.close()
-            else:
-                job['session'] = candidate
-                candidate = None
+            with job['lock']:
+                if not job['cancel'].is_set():
+                    job['session'] = candidate
+                    candidate = None
         except Exception as exc:
             job['error'] = f'{type(exc).__name__}: {exc}'
         finally:
@@ -419,7 +422,40 @@ class SilkroadEntry(PropertyGroup):
     size: IntProperty(name='Bytes', min=0, max=2147483647)
 
 
+def _switch_client(props, context):
+    if props.client == props.previous_client:
+        return
+    _stop_archive_load()
+    _close_session()
+    old_archive, old_key = props.archive, props.key
+    props.archive, props.key = props.other_archive, props.other_key
+    props.other_archive, props.other_key = old_archive, old_key
+    props.previous_client = props.client
+    props.entries.clear()
+    props.selected_index = -1
+    props.loading = False
+    props.scan_state = 'IDLE'
+    props.current_folder = ''
+    props.search_mode = False
+    _status(props, 'Ready to open a PK2 archive')
+    if props.archive:
+        try:
+            _start_archive_load(props)
+        except Exception as exc:
+            props.loading = False
+            props.scan_state = 'ERROR'
+            _status(props, 'Could not open PK2: {error}', error=str(exc))
+
+
 class SilkroadEditorSettings(PropertyGroup):
+    client: EnumProperty(name='Client', items=[('VSRO', 'vSRO', ''), ('ISRO', 'iSRO', '')],
+                         default='VSRO', update=_switch_client)
+    previous_client: StringProperty(default='VSRO', options={'HIDDEN'})
+    other_archive: StringProperty(subtype='FILE_PATH', options={'HIDDEN'})
+    other_key: StringProperty(default='169841', subtype='PASSWORD', options={'HIDDEN'})
+    search_format: EnumProperty(name='Format', items=[('ALL', '*', 'All file types')] +
+                                [(ext[1:].upper(), ext[1:].upper(), '') for ext in sorted(SUPPORTED_EXTS)],
+                                default='ALL')
     language: EnumProperty(name='Language', description='Choose the add-on interface language',
                            items=[('EN', 'English', 'English interface'),
                                   ('TR', 'Türkçe', 'Türkçe arayüz')],
@@ -427,7 +463,7 @@ class SilkroadEditorSettings(PropertyGroup):
     status_source: StringProperty(default='Ready to open a PK2 archive', options={'SKIP_SAVE'})
     status_values: StringProperty(default='{}', options={'SKIP_SAVE'})
     archive: StringProperty(name='PK2', description='Data.pk2 / Media.pk2 / Map.pk2', subtype='FILE_PATH')
-    key: StringProperty(name='Encryption key', default='169841', description='PK2 archive encryption key')
+    key: StringProperty(name='Encryption key', default='169841', subtype='PASSWORD', description='PK2 archive encryption key')
     current_folder: StringProperty(name='Folder', default='')
     search_query: StringProperty(name='Search', default='', description='Search filenames and paths throughout the archive')
     search_mode: BoolProperty(default=False)
@@ -436,7 +472,6 @@ class SilkroadEditorSettings(PropertyGroup):
     load_animations: BoolProperty(name='Include animations', default=False)
     load_map_objects: BoolProperty(name='Include map objects', default=False)
     loading: BoolProperty(name='Scanning PK2', default=False, options={'SKIP_SAVE'})
-    ue_transfer_running: BoolProperty(default=False, options={'SKIP_SAVE'})
     scan_state: StringProperty(name='Scan state', default='IDLE', options={'SKIP_SAVE'})
     scan_archive: StringProperty(name='Current archive', default='', options={'SKIP_SAVE'})
     scan_visual: FloatProperty(name='Loading indicator', min=0.0, max=1.0, default=0.0, options={'SKIP_SAVE'})
@@ -541,12 +576,44 @@ class SILKROAD_OT_Search(Operator):
     def execute(self, context):
         props = context.scene.silkroad_editor
         try:
-            results = _session_or_reopen(props).search(props.search_query)
+            extension = '' if props.search_format == 'ALL' else '.' + props.search_format.lower()
+            results = _session_or_reopen(props).search(props.search_query, extension=extension)
             _show_rows(props, results)
             props.search_mode = True
             _status(props, '{count} search results shown (max 250)', count=len(results))
             return {'FINISHED'}
         except Exception as exc:
+            return _report_error(self, context, exc)
+
+
+class SILKROAD_OT_InspectAsset(Operator):
+    bl_idname = 'silkroad_editor.inspect_asset'
+    bl_label = 'Check dependencies'
+
+    def execute(self, context):
+        props = context.scene.silkroad_editor
+        report = None
+        try:
+            session = _session_or_reopen(props)
+            row = _selected(props)
+            if row.is_folder or Path(row.path).suffix.lower() not in SUPPORTED_EXTS:
+                raise InvalidAsset(_t('Select a supported asset first.', props))
+            report = bpy.data.texts.get('Silkroad dependency check') or bpy.data.texts.new('Silkroad dependency check')
+            report.clear()
+            report.write(f'{props.client} | {session.primary}\n{row.path}\n')
+            lines = []
+            with tempfile.TemporaryDirectory(prefix='Silkroad_Check_') as folder:
+                prepared = prepare_asset(session, row.path, include_animations=props.load_animations,
+                                         include_objects=props.load_map_objects, base_dir=folder)
+                lines.extend(f'{origin.name} | {entry}' for entry, origin in sorted(prepared.sources.items()))
+                lines.extend(f'! {entry}' for entry in prepared.missing_optional)
+            report.write('\n'.join(lines) + '\n')
+            _status(props, 'Dependency check: {count} files, {missing} warnings. See Silkroad dependency check.',
+                    count=len(prepared.sources), missing=len(prepared.missing_optional))
+            return {'FINISHED'}
+        except Exception as exc:
+            if report is not None:
+                report.write(f'! {exc}\n')
             return _report_error(self, context, exc)
 
 
@@ -706,13 +773,17 @@ class SILKROAD_OT_SaveBmsToPk2(Operator):
         obj = context.active_object
         archive = Path(obj['silkroad_pk2_archive'])
         inner = normalize_path(obj['silkroad_pk2_entry'])
+        reopen = False
         try:
             if archive.suffix.lower() != '.pk2' or Path(inner).suffix.lower() != '.bms':
                 raise InvalidAsset(_t('Only a BMS entry originating from a PK2 can be saved.', props))
+            if archive.resolve() not in _session_or_reopen(props).streams:
+                raise InvalidAsset(_t('Open the source client archive before saving this mesh.', props))
             with _viewport_operator_context(context):
                 _ensure_object_mode()
                 data = _export_bms(obj)
             _close_session()  # Windows PK2 open file handles must close before os.replace
+            reopen = True
             backup = replace_pk2_entry_safely(archive, inner, data, key=props.key)
             _status(props, 'Saved to PK2. Original backup: {backup}', backup=str(backup))
             self.report({'INFO'}, _t('BMS saved to PK2; full backup: {backup}', props, backup=backup.name))
@@ -721,7 +792,7 @@ class SILKROAD_OT_SaveBmsToPk2(Operator):
             return _report_error(self, context, exc)
         finally:
             try:
-                if props.archive and Path(bpy.path.abspath(props.archive)).is_file():
+                if reopen and props.archive and Path(bpy.path.abspath(props.archive)).is_file():
                     _start_archive_load(props)
             except Exception as ex:
                 _status(props, 'Could not reopen PK2: {error}', error=str(ex))
@@ -742,7 +813,7 @@ class SILKROAD_OT_SaveBlend(Operator):
 
 class SILKROAD_OT_ExportFBX(Operator, ExportHelper):
     bl_idname = 'silkroad_editor.export_fbx'
-    bl_label = 'Export UE5 FBX + PNG'
+    bl_label = 'Export FBX + PNG'
     bl_description = 'Export FBX with DDS/DDJ images converted to PNG; original materials stay unchanged'
     filename_ext = '.fbx'
     filter_glob: StringProperty(default='*.fbx', options={'HIDDEN'})
@@ -800,204 +871,6 @@ class SILKROAD_OT_ExportFBX(Operator, ExportHelper):
             return _report_error(self, context, ex)
 
 
-class SILKROAD_OT_ExportUEProject(Operator, ExportHelper):
-    bl_idname = 'silkroad_editor.export_ue_project'
-    bl_label = 'Create Jangan UE Project (Tiles)'
-    bl_description = 'Export Jangan and all surrounding 174 regions into a new Unreal project'
-    filename_ext = '.uproject'
-    filter_glob: StringProperty(default='*.uproject', options={'HIDDEN'})
-    unreal_editor: StringProperty(name='Unreal editor', subtype='FILE_PATH')
-    run_unreal: BoolProperty(name='Import into Unreal automatically', default=True)
-
-    @classmethod
-    def poll(cls, context):
-        return _session is not None and _ue_active_operator is None and not context.scene.silkroad_editor.loading
-
-    def invoke(self, context, event):
-        from .ue_blender import find_unreal_editor
-        self.unreal_editor = self.unreal_editor or find_unreal_editor()
-        self.filepath = self.filepath or str(Path(bpy.path.abspath('//')).resolve() / 'xSilkroadJangan.uproject')
-        context.window_manager.fileselect_add(self)
-        return {'RUNNING_MODAL'}
-
-    def draw(self, context):
-        props = context.scene.silkroad_editor
-        self.layout.prop(self, 'run_unreal', text=_t('Import into Unreal automatically', props))
-        self.layout.prop(self, 'unreal_editor', text=_t('Unreal editor', props))
-        self.layout.label(text=_t('Creates a new folder beside the chosen project filename.', props))
-        if not getattr(self, 'character_transfer', False):
-            self.layout.label(text=_t('Full Jangan and surroundings: 174 terrain regions.', props))
-
-    def execute(self, context):
-        global _ue_active_operator
-        from .ue_blender import UEProjectJob
-        self._job = None
-        self._timer = None
-        self._cancel_requested = False
-        self._props = context.scene.silkroad_editor
-        try:
-            if getattr(self, 'landscape_project', False):
-                from .ue_landscape_project import UELandscapeProjectJob
-                self._job = UELandscapeProjectJob(bpy,sys.modules[__name__],self.filepath,self.unreal_editor,self.run_unreal)
-            elif getattr(self, 'landscape_transfer', False):
-                from .ue_landscape_job import LandscapeExportJob
-                self._job = LandscapeExportJob(sys.modules[__name__], self.filepath, self.landscape_scope)
-            elif getattr(self, 'character_transfer', False):
-                from .ue_character import UECharacterJob
-                entry = self._props.entries[self._props.selected_index]
-                self._job = UECharacterJob(bpy, sys.modules[__name__], self.filepath,
-                                          entry.path, self.unreal_editor, self.run_unreal)
-            else:
-                self._job = UEProjectJob(bpy, sys.modules[__name__], self.filepath,
-                                         self.unreal_editor, self.run_unreal)
-            _ue_active_operator = self
-            self._props.ue_transfer_running = True
-            if bpy.app.background:
-                import time
-                previous_message = None
-                while True:
-                    done, message = self._job.step(context)
-                    self._props.message = message
-                    if message != previous_message:
-                        print('[Silkroad UE]', message, flush=True)
-                        previous_message = message
-                    if done:
-                        break
-                    if self._job.process or getattr(self._job, 'bridge_process', None):
-                        time.sleep(.2)
-                self._finish(context)
-                return {'FINISHED'}
-            self._timer = context.window_manager.event_timer_add(.1, window=context.window)
-            context.window_manager.modal_handler_add(self)
-            return {'RUNNING_MODAL'}
-        except Exception as exc:
-            return self._failed(context, exc)
-
-    def modal(self, context, event):
-        if event.type == 'ESC' or self._cancel_requested:
-            self._job.fail('Transfer cancelled')
-            self._finish(context, cancel=True)
-            self._props.message = _t('UE transfer cancelled; partial output is kept.', self._props)
-            return {'CANCELLED'}
-        if event.type != 'TIMER':
-            return {'PASS_THROUGH'}
-        try:
-            done, message = self._job.step(context)
-            self._props.message = message
-            _redraw_pk2_panels()
-            if done:
-                self.report({'INFO'}, message[:230])
-                self._finish(context)
-                return {'FINISHED'}
-            return {'RUNNING_MODAL'}
-        except Exception as exc:
-            return self._failed(context, exc)
-
-    def _failed(self, context, error):
-        if self._job:
-            self._job.fail(error)
-        self._finish(context, cancel=True)
-        return _report_error(self, context, error)
-
-    def _finish(self, context, cancel=False):
-        global _ue_active_operator
-        if self._timer:
-            context.window_manager.event_timer_remove(self._timer)
-            self._timer = None
-        if self._job:
-            self._job.close(cancel=cancel)
-        self._props.ue_transfer_running = False
-        _ue_active_operator = None
-
-
-class SILKROAD_OT_ExportUELandscapeProject(Operator, ExportHelper):
-    bl_idname = 'silkroad_editor.export_ue_landscape_project'
-    bl_label = 'Create Jangan UE Project (Landscape)'
-    bl_description = 'Create full Jangan with paintable Landscape, blended ground and original environment placements'
-    landscape_project = True
-    filename_ext = '.uproject'
-    filter_glob: StringProperty(default='*.uproject', options={'HIDDEN'})
-    unreal_editor: StringProperty(name='Unreal editor', subtype='FILE_PATH')
-    run_unreal: BoolProperty(name='Import into Unreal automatically', default=True)
-    draw = SILKROAD_OT_ExportUEProject.draw
-    execute = SILKROAD_OT_ExportUEProject.execute
-    modal = SILKROAD_OT_ExportUEProject.modal
-    poll = SILKROAD_OT_ExportUEProject.poll
-    _failed = SILKROAD_OT_ExportUEProject._failed
-    _finish = SILKROAD_OT_ExportUEProject._finish
-
-    def invoke(self, context, event):
-        self.filepath = self.filepath or str(Path(bpy.path.abspath('//')).resolve() / 'JanganLandscape.uproject')
-        return SILKROAD_OT_ExportUEProject.invoke(self, context, event)
-
-
-class SILKROAD_OT_ExportJanganLandscape(Operator, ExportHelper):
-    bl_idname = 'silkroad_editor.export_jangan_landscape'
-    bl_label = 'Export Jangan Landscape'
-    bl_description = 'Export only Jangan as a 16-bit heightmap and paintable Unreal Landscape layers'
-    filename_ext = '.json'
-    filter_glob: StringProperty(default='*.json', options={'HIDDEN'})
-    landscape_transfer = True
-    landscape_scope: EnumProperty(name='Jangan area', items=[('CITY','Jangan City','Original city and surroundings'),('BANDIT','Bandit Fortress Test','Four sample regions for height and alignment verification'),('JANGAN','Jangan Region','Jangan and its surrounding 174 regions only')], default='CITY')
-    execute = SILKROAD_OT_ExportUEProject.execute
-    modal = SILKROAD_OT_ExportUEProject.modal
-    _failed = SILKROAD_OT_ExportUEProject._failed
-    _finish = SILKROAD_OT_ExportUEProject._finish
-    poll = SILKROAD_OT_ExportUEProject.poll
-    def invoke(self, context, event):
-        self.filepath=self.filepath or str(Path(bpy.path.abspath('//')).resolve()/'JanganLandscape.json')
-        context.window_manager.fileselect_add(self);return {'RUNNING_MODAL'}
-    def draw(self, context):
-        props=context.scene.silkroad_editor
-        self.layout.prop(self,'landscape_scope',text=_t('Jangan area',props))
-        self.layout.label(text=_t('Jangan only. Heightmap, paint layers and UE importer included.',props))
-        self.layout.label(text=_t('Unreal 5.8 importer requires the supplied editor bridge.',props))
-
-class SILKROAD_OT_ExportUECharacter(Operator, ExportHelper):
-    bl_idname = 'silkroad_editor.export_ue_character'
-    bl_label = 'Export Mob + Animations to UE'
-    bl_description = 'Import the selected BSR as skeletal mesh, skeleton and animation clips into an existing Unreal project'
-    character_transfer = True
-    filename_ext = '.uproject'
-    execute = SILKROAD_OT_ExportUEProject.execute
-    modal = SILKROAD_OT_ExportUEProject.modal
-    _failed = SILKROAD_OT_ExportUEProject._failed
-    _finish = SILKROAD_OT_ExportUEProject._finish
-    unreal_editor: StringProperty(name='Unreal editor', subtype='FILE_PATH')
-    run_unreal: BoolProperty(name='Import into Unreal automatically', default=True)
-    filter_glob: StringProperty(default='*.uproject', options={'HIDDEN'})
-
-    @classmethod
-    def poll(cls, context):
-        props = context.scene.silkroad_editor
-        return (SILKROAD_OT_ExportUEProject.poll(context) and
-                0 <= props.selected_index < len(props.entries) and
-                not props.entries[props.selected_index].is_folder and
-                Path(props.entries[props.selected_index].path).suffix.lower() == '.bsr')
-
-    def invoke(self, context, event):
-        from .ue_blender import find_unreal_editor
-        self.unreal_editor = self.unreal_editor or find_unreal_editor()
-        context.window_manager.fileselect_add(self)
-        return {'RUNNING_MODAL'}
-
-    def draw(self, context):
-        props = context.scene.silkroad_editor
-        self.layout.prop(self, 'run_unreal', text=_t('Import into Unreal automatically', props))
-        self.layout.prop(self, 'unreal_editor', text=_t('Unreal editor', props))
-        self.layout.label(text=_t('Select an existing UE project. Close it before automatic import.', props))
-
-
-class SILKROAD_OT_CancelUETransfer(Operator):
-    bl_idname = 'silkroad_editor.cancel_ue_transfer'
-    bl_label = 'Cancel UE Transfer'
-
-    def execute(self, context):
-        if _ue_active_operator:
-            _ue_active_operator._cancel_requested = True
-        return {'FINISHED'}
-
-
 class SILKROAD_PT_Editor(Panel):
     bl_label = 'PK2 Editor'
     bl_idname = 'SILKROAD_PT_pk2_editor'
@@ -1008,7 +881,6 @@ class SILKROAD_PT_Editor(Panel):
     def draw(self, context):
         props = context.scene.silkroad_editor
         layout = self.layout
-        layout.enabled = not props.ue_transfer_running
         lang = layout.row(align=True)
         lang.label(text=_t('Language', props), icon='WORLD')
         lang.prop(props, 'language', text='', expand=True)
@@ -1043,6 +915,7 @@ class SILKROAD_PT_Editor(Panel):
             box.label(text=_t('PK2 engine ready', props), icon='CHECKMARK')
         else:
             box.operator('silkroad_editor.install_engine', text=_t('Install PK2 Engine', props), icon='IMPORT')
+        box.prop(props, 'client', expand=True, text='')
         box.operator('silkroad_editor.open_archive', text=_t('Open PK2...', props), icon='FILE_FOLDER')
         box.prop(props, 'archive', text='')
         box.prop(props, 'key', text=_t('Encryption key', props))
@@ -1057,6 +930,7 @@ class SILKROAD_PT_Editor(Panel):
         box.label(text='/' + props.current_folder, icon='FILE_FOLDER')
         row = box.row(align=True)
         row.enabled = not props.loading and _session is not None
+        row.prop(props, 'search_format', text='')
         row.prop(props, 'search_query', text='', icon='VIEWZOOM')
         row.operator('silkroad_editor.search', text='', icon='VIEWZOOM')
         contents = box.column()
@@ -1072,6 +946,7 @@ class SILKROAD_PT_Editor(Panel):
         import_col = box.column()
         import_col.enabled = not props.loading and _session is not None
         import_col.operator('silkroad_editor.import_selected', text=_t('Import Selected Model', props), icon='IMPORT')
+        import_col.operator('silkroad_editor.inspect_asset', text=_t('Check dependencies', props), icon='VIEWZOOM')
         box = layout.box()
         box.label(text=_t('3. Edit / Save', props), icon='EDITMODE_HLT')
         row = box.row(align=True)
@@ -1083,19 +958,6 @@ class SILKROAD_PT_Editor(Panel):
         box.operator('silkroad_editor.save_bms_to_pk2',
                      text=_t('Save Selected Mesh to PK2', props), icon='FILE_TICK')
         box.label(text=_t('PK2 write-back currently supports BMS meshes only.', props))
-        layout.enabled = True
-        box = layout.box()
-        box.label(text=_t('4. Unreal Project', props), icon='WORLD')
-        if props.ue_transfer_running:
-            box.label(text=props.message[:65])
-            box.operator('silkroad_editor.cancel_ue_transfer', text=_t('Cancel UE Transfer', props), icon='CANCEL')
-        else:
-            box.operator('silkroad_editor.export_ue_project', text=_t('Create Jangan UE Project (Tiles)', props), icon='EXPORT')
-            box.operator('silkroad_editor.export_ue_landscape_project', text=_t('Create Jangan UE Project (Landscape)', props), icon='OUTLINER_DATA_SURFACE')
-            box.operator('silkroad_editor.export_jangan_landscape', text=_t('Export Jangan Landscape', props), icon='OUTLINER_DATA_SURFACE')
-            box.operator('silkroad_editor.export_ue_character', text=_t('Export Mob + Animations to UE', props), icon='ARMATURE_DATA')
-            if _session is not None and not SILKROAD_OT_ExportUECharacter.poll(context):
-                box.label(text=_t('Select a BSR file in the PK2 list for character transfer.', props), icon='INFO')
 
 
 class SILKROAD_OT_CancelScan(Operator):
@@ -1116,7 +978,7 @@ _CLASSES = (SilkroadEntry, SilkroadEditorSettings, SILKROAD_UL_ArchiveRows,
             SILKROAD_OT_InstallPk2Engine, SILKROAD_OT_OpenArchive, SILKROAD_OT_CancelScan,
             SILKROAD_OT_Navigate, SILKROAD_OT_Search, SILKROAD_OT_ImportFromPk2,
             SILKROAD_OT_SaveBmsToPk2, SILKROAD_OT_SaveBlend,
-            SILKROAD_OT_ExportFBX, SILKROAD_OT_ExportUEProject, SILKROAD_OT_ExportUELandscapeProject, SILKROAD_OT_ExportJanganLandscape, SILKROAD_OT_ExportUECharacter, SILKROAD_OT_CancelUETransfer,
+            SILKROAD_OT_ExportFBX, SILKROAD_OT_InspectAsset,
             SILKROAD_PT_Editor)
 
 
@@ -1133,8 +995,6 @@ def register():
 
 
 def unregister():
-    if _ue_active_operator:
-        _ue_active_operator._finish(bpy.context, cancel=True)
     _stop_archive_load()
     _teardown_progress_previews()
     if bpy.app.timers.is_registered(_poll_archive_load):

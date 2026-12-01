@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.0.0
+
+- Remove UE project, terrain and character transfers and the bundled editor bridge.
+- Remember separate vSRO and iSRO archive paths and keys per Blender scene.
+- Resolve numbered client archives, filter searches by asset format and inspect dependencies before import.
+- Require the mesh's source archive to be open before BMS write-back.
+
 ## 2.7.0 — 2026-10-13
 
 - Add two independent full-map project buttons: Tiles for original per-face materials; Landscape for native, paintable terrain with six blended ground families.

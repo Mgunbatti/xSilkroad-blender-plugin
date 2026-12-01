@@ -91,14 +91,16 @@ def parse_bmt_textures(data: bytes, material_inner_path: str) -> list[str]:
 
 def find_sibling_archives(primary: Path) -> list[Path]:
     """Cross-PK2 BSR dependencies often reside in adjacent Data/Media/Map archives."""
-    wanted = ('data.pk2', 'media.pk2', 'map.pk2', 'particles.pk2')
     primary = Path(primary).resolve()
-    found = [primary]
-    for name in wanted:
-        match = next((p for p in primary.parent.iterdir() if p.is_file() and p.name.lower() == name), None)
-        if match and match.resolve() != primary and match not in found:
-            found.append(match)
-    return found
+    # Keep explicit primary first. Resolve numbered parts in numeric order.
+    families = ('data', 'media', 'map', 'particles')
+    linked = []
+    for path in primary.parent.iterdir():
+        match = re.fullmatch(r'(data|media|map|particles)(?:_?(\d+))?\.pk2', path.name, re.I)
+        if match and path != primary and path.is_file():
+            family = families.index(match[1].lower())
+            linked.append((family, int(match[2] or 0), path.name.casefold(), path))
+    return [primary, *(item[-1] for item in sorted(linked))]
 
 
 class ArchiveSession:
@@ -185,16 +187,17 @@ class ArchiveSession:
         rows.sort(key=lambda x: (not x['folder'], x['name'].casefold()))
         return rows
 
-    def search(self, query: str, max_results=250) -> list[dict]:
-        if len(query.strip()) < 2:
+    def search(self, query: str, max_results=250, *, extension='') -> list[dict]:
+        if not extension and len(query.strip()) < 2:
             raise ValueError('Enter at least 2 characters to search.')
-        needle = query.strip().lower()
+        needle = query.strip().replace('\\', '/').casefold()
         stream = self.streams[self.primary]
         results = []
         for file in stream.iter_files():
-            if needle not in file.get_full_path().lower():
+            path = file.get_full_path().replace('\\', '/')
+            if needle not in path.casefold() or (extension and not path.lower().endswith(extension)):
                 continue
-            results.append(dict(name=file.original_name, path=file.get_full_path().replace('\\', '/'), folder=False, size=file.size))
+            results.append(dict(name=file.original_name, path=path, folder=False, size=file.size))
             if len(results) >= max_results:
                 break
         return results
@@ -226,7 +229,7 @@ def prepare_asset(session: ArchiveSession, selected: str, *, include_animations=
     if content is None:
         raise FileNotFoundError(f'Entry not found in PK2: {selected}')
     if content[:12] != SIGNATURES[ext]:
-        raise InvalidAsset(f'Invalid {ext} signature: {selected}')
+        raise InvalidAsset(f'Invalid {ext} signature: {selected} ({content[:12]!r}, expected {SIGNATURES[ext]!r})')
     folder = Path(tempfile.mkdtemp(prefix='Silkroad_PK2_', dir=base_dir))
     root = folder / 'Data'
     prepared = PreparedAsset(root / selected, root, folder, selected)
