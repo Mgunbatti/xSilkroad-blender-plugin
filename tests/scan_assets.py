@@ -4,7 +4,9 @@ base=Path(__file__).resolve().parent
 if base.name=='tests': base=base.parent
 sys.path.insert(0,str(base/'engine'))
 from pk2api import Pk2Stream
-root=Path(sys.argv[1]) if len(sys.argv)>1 else Path('C:/Users/slyva/Downloads/Silkroad/Holigan')
+if len(sys.argv) != 2:
+    raise SystemExit('Usage: scan_assets.py GAME_DIRECTORY')
+root=Path(sys.argv[1])
 selected={}
 counts={}
 for name in ('Data.pk2','Map.pk2'):

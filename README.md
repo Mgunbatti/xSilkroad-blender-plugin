@@ -1,51 +1,39 @@
 # xSilkroad Blender Plugin
 
-Import Silkroad PK2 models, characters, animations, maps and dungeons into Blender. Export scenes as FBX with PNG textures, or create a separate Jangan Unreal Engine project.
+Browse TRSRO, iSRO and vSRO client archives in Blender. Import characters with their rigs and animations, edit meshes, or inspect terrain and dungeon resources.
 
-**Tested with Blender 5.2.2 and Unreal Engine 5.8.3.** The interface supports English and Turkish.
+## Installation
 
-## Download and install
+1. Download [Silkroad_PK2_Editor_v3_2_1.zip](releases/Silkroad_PK2_Editor_v3_2_1.zip).
+2. In Blender choose **Edit → Preferences → Get Extensions → Install from Disk** and select the ZIP.
+3. Open the **Silkroad** tab in the 3D Viewport sidebar (**N**). Choose **Install PK2 Engine** if prompted.
 
-1. [Download a published extension ZIP](https://github.com/Mgunbatti/xSilkroad-blender-plugin/releases/latest).
-2. In Blender, open **Edit → Preferences → Get Extensions → Install from Disk**.
-3. Select the ZIP and enable the extension.
-4. Press **N** in the 3D Viewport and open **Silkroad PK2 Editor**. Use **Install PK2 Engine** if needed.
+## Working with a client
 
-[Latest published release](https://github.com/Mgunbatti/xSilkroad-blender-plugin/releases/latest) · [Source and tests](https://github.com/Mgunbatti/xSilkroad-blender-plugin/tree/main) · [Changelog](CHANGELOG.md)
+Choose **TRSRO**, **iSRO** or **vSRO**, enter the archive key and open `Data.pk2`. Each profile remembers its last archive and key in the Blender scene. Select a file type to search the primary archive by extension alone, or narrow the results by name or path.
 
-The source on `main` is version **2.7.0**; published release ZIPs may lag behind it.
+Select a row and choose **Check dependencies** to inspect the files used by the current import options. The Blender Text Editor shows the source PK2 for each resolved path and any optional missing files. Required dependency errors appear in the status and error log. Related Data, Media, Map and Particles archives and their numbered parts are resolved from the same client folder.
 
-## Features
+Select an entry and choose **Edit native file**. Select the character's armature before opening a BAN for timeline editing. **Export edited game file** writes a loose game file. **Write edited file to PK2** verifies the replacement and creates a backup. The Text and Image Editors also have a **Silkroad** sidebar.
 
-- Browse and search PK2 archives directly in Blender.
-- Import selected files and resolve referenced meshes, materials, textures, skeletons and animations.
-- Import terrain and dungeon objects with separate Data/Map dependency roots.
-- Save Blender scenes or export FBX with PNG textures.
-- Write supported BMS edits back to PK2 with backup and verification.
-- Transfer a selected mob or character directly into an existing Unreal project as a Skeletal Mesh, Skeleton and separate animation clips.
-- Create a Jangan Unreal project with terrain, visual object placements, reusable meshes and materials.
-- Inspect per-format import logs, missing dependencies and transfer results.
-
-| Format | Content |
+| File | Editable content |
 |---|---|
-| BSR | Model and referenced resources |
-| BMS | Mesh geometry |
-| BSK | Skeleton |
-| BAN | Animation |
-| NVM | Terrain and navigation objects |
-| DOF | Dungeon blocks and objects |
+| BMS | Mesh geometry and UVs. Use **Save Selected Mesh to PK2** for the active source mesh. |
+| BAN | Bone location and quaternion keys in the Action Editor. The field editor also exposes duration, FPS, loop and track records. |
+| BSK | Rest pose in Edit Mode, parent and bind records. Keep the existing names and hierarchy in the scene editor. |
+| BSR / BMT | Model references, bounds, material colors, power and texture paths in the Text Editor. |
+| NVM | Original 97 × 97 grid heights, tile_id face attribute and existing placement controls. |
+| DOF | Move and rotate existing block and object controls, scale objects or edit fields. String edits keep their original encoded length. |
+| DDJ / DDS | Paint 2D DXT1, DXT3 and DXT5 textures in the Image Editor. Save retains the dimensions, compression family and mip count. |
+| Text and tables | Edit TXT, INI, CSV, XML, LUA, JSON and CFG in the Text Editor. |
+| Other entries | Edit raw hexadecimal bytes for unknown formats up to 2 MiB. |
 
-Open `Data.pk2`, wait for scanning and click a supported entry to import it. Select BSR for a textured model. Select a compatible skeleton before loading a standalone BAN. Related `Map.pk2`, `Media.pk2` and `Particles.pk2` files are resolved from the same directory.
+**Advanced → Edit native fields** opens supported structured records directly. Reference and placement edits use the existing record counts. Terrain edits preserve the navigation graph. Rebuilding navigation and adding new dungeon blocks require separate tools.
 
-**Create Jangan UE Project** exports central Jangan and its nearby surroundings into a new Unreal project. Visual map export includes visual `.o2` placements, restoring the palace, golden dragon and decorations, and corrects BMS triangle winding so roofs and walls render properly.
+The profiles use the same PK2 reader and supported Joymax asset revisions. Compatibility depends on the client build, archive key and binary headers. The installed SilkroadTR and international Silkroad clients passed Blender editing and PK2 write-back tests on copies of their assets.
 
-## Documentation
-
-[User guide](USER_GUIDE.md) · [Turkish guide](README_TR.md) · [Changelog](CHANGELOG.md) · [Validation report](TEST_REPORT.md) · [Unreal transfer report](UE_TRANSFER_REPORT.md) · [Character transfer report](CHARACTER_TRANSFER_REPORT.md)
+[English guide](USER_GUIDE.md) · [Türkçe kılavuz](README_TR.md) · [Changelog](CHANGELOG.md)
 
 ## License
 
 [GPL-3.0-or-later](silkroad_pk2_bridge/LICENSE-GPL-3.0.txt). Original importer copyright notices are retained in their source files. Game assets are not included.
-
-
-Version 2.7.0 offers two independent full-map project buttons: **Tiles** preserves the original square tile materials; **Landscape** creates native, paintable Unreal terrain with softened transitions. Both cover the fixed 174-region Jangan area and its static environment placements. Landscape keeps Grass, DryGrass, Soil, WetSoil, Rock and Paving separate and omits old terrain meshes. See [USER_GUIDE.md](USER_GUIDE.md) for automatic project creation and [JANGAN_LANDSCAPE.md](JANGAN_LANDSCAPE.md) for the separate manual heightmap workflow.

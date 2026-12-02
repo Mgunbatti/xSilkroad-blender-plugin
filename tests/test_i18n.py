@@ -103,7 +103,7 @@ class LocalizeTests(unittest.TestCase):
     def test_ui_strings_are_english_first(self):
         source = (BASE / '__init__.py').read_text(encoding='utf-8')
         self.assertIn("bl_label = 'Import Selected Model'", source)
-        self.assertIn("bl_label = 'Export UE5 FBX + PNG'", source)
+        self.assertIn("bl_label = 'Export FBX + PNG'", source)
         self.assertIn("Error: {error}", localization.TURKISH)
 
 

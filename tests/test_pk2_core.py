@@ -140,6 +140,21 @@ class TestCore(unittest.TestCase):
             with self.subTest(path=path), self.assertRaises(core.InvalidAsset):
                 core.normalize_path(path)
 
+    def test_numbered_archives_and_format_search(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            main = root / 'Data.pk2'
+            archive(main, {'res/mob/cat.bsr': bsr(), 'res/mob/cat.txt': b'text'})
+            archive(root / 'Data_2.pk2', {'prim/cat.bms': b'part 2'})
+            archive(root / 'Data10.pk2', {'prim/cat.bms': b'part 10'})
+            archive(root / 'Other.pk2', {})
+            with core.ArchiveSession(main, backend=FakePk2Stream) as session:
+                self.assertEqual(list(session.streams), [main, root / 'Data_2.pk2', root / 'Data10.pk2'])
+                self.assertEqual(session.get('prim/cat.bms'), (b'part 2', root / 'Data_2.pk2'))
+                for query in ('', r'res\mob', 'CAT'):
+                    self.assertEqual([r['path'] for r in session.search(query, extension='.bsr')],
+                                     ['res/mob/cat.bsr'])
+
     def test_bmt_texture_paths(self):
         self.assertEqual(core.parse_bmt_textures(bmt(), 'prim/mtrl/monster.bmt'),
                          ['prim/texture/monster.ddj'])

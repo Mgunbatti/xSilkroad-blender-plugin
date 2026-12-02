@@ -1,5 +1,30 @@
 # Changelog
 
+## 3.2.1
+
+- Suggest the installed international client archive on first use of the iSRO profile. Validate eight game formats using assets from that installation.
+
+## 3.2.0
+
+- Add the TRSRO profile, suggest its installed Data.pk2 on Windows, and preserve the paths and keys of existing iSRO/vSRO scenes. Each client can now switch independently.
+
+## 3.1.1
+
+- Restore single-click import from the archive list. Clicking a texture opens the Image Editor and clicking a material opens its editable fields.
+- Give filenames the full row width. Show the selected entry's full path and size below the list.
+
+## 3.1.0
+
+- Edit animations, rigs, model references, materials, terrain, dungeons, textures and text inside Blender. Export loose game files or write verified replacements to a backed-up PK2.
+- Add hex editing for small unrecognized entries and show import options for the selected format.
+
+## 3.0.0
+
+- Remove UE project, terrain and character transfers and the bundled editor bridge.
+- Remember separate vSRO and iSRO archive paths and keys per Blender scene.
+- Resolve numbered client archives, filter searches by asset format and inspect dependencies before import.
+- Require the mesh's source archive to be open before BMS write-back.
+
 ## 2.7.0 — 2026-10-13
 
 - Add two independent full-map project buttons: Tiles for original per-face materials; Landscape for native, paintable terrain with six blended ground families.

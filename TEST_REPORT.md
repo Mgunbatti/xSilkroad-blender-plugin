@@ -1,8 +1,37 @@
-# Validation report — v2.5.1
+# Validation report
+
+## 3.2.1 international client
+
+The iSRO profile opened Data.pk2, Media.pk2, Map.pk2 and Particles.pk2 from the Windows Silkroad installation. Arabia Abshad resolved both meshes, its material, texture, skeleton and stand animation. On a separate fixture, Blender 5.2.2 edited and saved BMS, BAN, BSK, BSR, BMT, DDJ, NVM and DOF data and read it back. The original installation was opened read-only. In-game rendering and playback remain untested.
+
+## 3.2.0 regional clients
+
+Blender 5.2.2 on Windows opened Data, Media, Map and Particles from the installed SilkroadTR client. Arabia Abshad resolved seven files with zero missing optional dependencies. The source archive contains a 512 by 512 DDJ, two BMS meshes, BMT, BSK, BAN and BSR for this NPC. A writable fixture containing these resources plus a dungeon DOF and a full-grid NVM passed the native edit/save/reopen test for all eight game formats. Text and raw bytes were exercised with synthetic entries.
+
+A separate Blender test created three PK2 archives with distinct keys and identical filenames. It migrated the two old profile slots, switched clients, saved and reopened the scene, and verified the bytes for all three clients. This validates profile isolation. International iSRO client resources and in-game playback remain unverified.
+
+## 3.1.0 native editing
+
+Blender 5.2.2 on Windows. 74 offline tests cover the existing pipeline plus text encoding, stale-source conflicts, BSR section relocation and DXT1/3/5 block and mip edits. The Blender integration test used a disposable PK2 assembled from vSRO 1.188 assets and synthetic text and binary entries. Unedited BSK, BAN, BSR, BMT, full-grid NVM, DOF, DDJ, text and hex exports matched the source bytes. For each document, the edited loose export matched the reopened PK2 entry and the backup contained the preceding entry. The BMS test moved a vertex, wrote the mesh and imported the replacement again.
+
+Game-client playback and original iSRO data remain unverified.
+
+## 3.0.0 client edition
+
+- All 70 offline tests passed using Blender's Python on Windows.
+- Blender 5.2.2 built and installed the extension ZIP in an isolated profile. The native import operator registered successfully.
+- With the vSRO 1.188 Data.pk2 open read-only, a format-filtered search found `res/mob/asiam/archer.bsr`. Dependency inspection resolved 26 files with zero warnings. Import created four objects and 15 actions. Switching to iSRO cleared the session. Switching back reopened the vSRO archive with the saved key.
+- Numbered PK2 discovery and lookup priority were exercised with fixtures. Validation with an original iSRO client is pending.
+
+To reproduce the client check with the PK2 engine installed, run `blender -b --factory-startup --python-exit-code 1 -P tests/blender_client_smoke.py -- VSRO /path/to/Data.pk2`. The same check accepts `ISRO` and its Data.pk2.
+
+## Historical results
+
+### v2.5.1
 
 Test environment: Windows, Blender 5.2.2 LTS and Unreal Engine 5.8.3. Real asset tests used Holigan PK2 archives opened in read-only mode. Game binaries and exported game assets are excluded from the repository and extension source packages.
 
-## Current release — v2.5.1
+### v2.5.1 checks
 
 93 unit/regression tests passed. A native Blender registration check passed for nine session/selection states (18 operator polls), including folders, BSR, BMS, missing selection, scanning and active transfer. The installed extension was tested interactively: selecting a BSR enabled character transfer and opened the existing-project file selector. Both operators now have independent RNA registrations. The v2.5.0 real asset results below remain the transfer baseline; no new Unreal asset import was run for this availability fix.
 

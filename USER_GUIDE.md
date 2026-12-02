@@ -2,15 +2,15 @@
 
 ## Installation
 
-Download `Silkroad_PK2_Editor_v2_6_0.zip` from [Releases](https://github.com/Mgunbatti/xSilkroad-blender-plugin/releases/latest). In Blender, open **Edit → Preferences → Get Extensions → Install from Disk**, select the ZIP and enable the extension. Disable an older installation first to avoid duplicate registrations.
+Use the supplied 3.2.1 extension ZIP. In Blender, open **Edit → Preferences → Get Extensions → Install from Disk**, select the ZIP and enable the extension. Disable an older installation first to avoid duplicate registrations.
 
-Press **N** in the 3D Viewport and open **Silkroad PK2 Editor**. If needed, choose **Install PK2 Engine**. Engine installation requires an internet connection. The interface supports English and Turkish.
+Press **N** in the 3D Viewport and open the **Silkroad** tab. If needed, choose **Install PK2 Engine**. Engine installation requires an internet connection. The interface supports English and Turkish.
 
 ## Opening archives
 
 Select `Data.pk2` and wait for the scan to finish. Related files are resolved from `Map.pk2`, `Media.pk2` and `Particles.pk2` in the same directory. Map textures require `Map.pk2`.
 
-Browse folders or search by file name. Click a BSR, BMS, BSK, BAN, NVM or DOF entry to import it. You can also select a row and use the selected-model import button.
+Click the filename to open it. Models import into the 3D Viewport, BAN clips load on the selected armature, textures open in the Image Editor and materials open in the Text Editor. Use Shift + F5 to return to the 3D Viewport.
 
 ## Models and animations
 
@@ -22,39 +22,33 @@ Choose a **BSR** file for a textured model or character. Referenced meshes, mate
 
 **NVM** imports terrain. Enable map-object extraction to include referenced trees, rocks and other navigation objects. **DOF** imports dungeon blocks; the same setting includes additional dungeon objects. Large dungeons may take several minutes.
 
-The separate Jangan Unreal exporter uses `.o2` visual placements when available, including buildings and decorations absent from NVM navigation data.
-
 ## Saving and exporting
 
 Save the scene as `.blend`, or export **FBX + PNG**. Select the mesh and its skeleton. By default, **All clips (separate FBXs)** writes the model to the chosen filename and each attached Action/NLA clip to `<model>_animations/`, with `Animations.json`. Muted imported clips are included; unrelated actions are excluded. Enable **Include animations** when importing the BSR first. **Active clip only** retains the previous single-animation export. Keep the generated texture directory beside the model FBX. Export destinations may be on any writable drive; the PK2 and Blender file do not need to be on that drive.
 
-BMS files can be written back to PK2. The archive is backed up before writing, and the stored file is verified. Write-back is not supported for the other five formats.
+Select an entry and choose **Edit native file**. Select the character's armature before opening a BAN for timeline editing. **Export edited game file** writes a loose game file. **Write edited file to PK2** verifies the replacement and creates a backup. The Text and Image Editors also have a **Silkroad** sidebar.
 
-## Creating a Jangan Unreal project
+| File | Editable content |
+|---|---|
+| BMS | Mesh geometry and UVs. Use **Save Selected Mesh to PK2** for the active source mesh. |
+| BAN | Bone location and quaternion keys in the Action Editor. The field editor also exposes duration, FPS, loop and track records. |
+| BSK | Rest pose in Edit Mode, parent and bind records. Keep the existing names and hierarchy in the scene editor. |
+| BSR / BMT | Model references, bounds, material colors, power and texture paths in the Text Editor. |
+| NVM | Original 97 × 97 grid heights, tile_id face attribute and existing placement controls. |
+| DOF | Move and rotate existing block and object controls, scale objects or edit fields. String edits keep their original encoded length. |
+| DDJ / DDS | Paint 2D DXT1, DXT3 and DXT5 textures in the Image Editor. Save retains the dimensions, compression family and mip count. |
+| Text and tables | Edit TXT, INI, CSV, XML, LUA, JSON and CFG in the Text Editor. |
+| Other entries | Edit raw hexadecimal bytes for unknown formats up to 2 MiB. |
 
-Open `Data.pk2` and wait for scanning to finish. Choose **4. Unreal Project → Create Jangan UE Project**, then select a project name and output location. A new project directory is created; an existing non-empty destination is protected.
+**Advanced → Edit native fields** opens supported structured records directly. Reference and placement edits use the existing record counts. Terrain edits preserve the navigation graph. Rebuilding navigation and adding new dungeon blocks require separate tools.
 
-With automatic Unreal import enabled, `UnrealEditor-Cmd.exe` is detected automatically. You can select its path manually if necessary. With automatic import disabled, the extension prepares FBX + PNG sources and the Unreal import script for later execution.
+## Client profiles and dependency inspection
 
-The button exports all 174 fixed Jangan terrain regions and their source environment placements: the city, Bandit Fortress and surrounding roads, forests and mountains. It preserves the current Blender scene. Unreal imports meshes and textures, creates materials and places the environment automatically. This is the direct plugin output; no separate map repair script is required. Monitor the panel status and wait for UE project ready. Use cancellation or Escape to stop; partial output and error logs remain available. Choose a new project name of at most 20 characters. This environment transfer does not create database mob spawns, combat, quests or the prototype UI.
+Choose TRSRO, iSRO or vSRO before opening the archive. The profiles store the path and key separately in the current Blender scene. Switching back reopens the previous archive. The selected archive takes precedence when the same entry occurs in several archives. Numbered siblings such as Data_2.pk2 and Data10.pk2 are searched in numeric order within each family.
 
-Open the generated `.uproject` in Unreal. The startup map is `/Game/Jangan/Maps/Jangan`. `SourceAssets/manifest.json` records sources and placements; `ImportReport.json` records Unreal results; `UnrealImport.log` contains detailed output. Repeated models share a single Static Mesh asset.
+Choose a format beside the search box to browse up to 250 matches without entering text. With all formats selected, enter at least two characters. To inspect a resource before import, select its row and choose **Check dependencies**. Read the **Silkroad dependency check** text block for resolved paths, source archives and optional-file warnings. The animation and map-object switches determine which dependencies are inspected.
 
-The transfer covers central Jangan and the area near its walls, regions `60a6`–`63a9`. Environment geometry is static, including rigged trees frozen in their current pose. NPCs, quests, animated water, wind and gameplay systems are outside its scope. The pipeline was validated with Blender 5.2.2 and Unreal Engine 5.8.3.
-
-## Transferring mobs and animations to Unreal
-
-The project panel now has two full-map buttons. **Create Jangan UE Project (Tiles)** preserves the original square tile materials. **Create Jangan UE Project (Landscape)** builds the same static environment with native Unreal Landscape, imported height, softened masks and original ground textures. Soil, Grass, DryGrass, WetSoil, Rock and Paving are separate layers so yellow grass and dirt areas retain their source distribution. Dry grass is classified from source texture colors and names. Both modes cover the fixed 174-region Jangan boundary. Landscape mode omits old terrain meshes entirely; target layers can be painted in Unreal. Source texture selection and classification are recorded in GroundProfile.json and Textures/SourceTextures.json.
-
-For automatic Landscape creation, use Unreal 5.8 on Windows. A compatible editor bridge is installed automatically. If the selected editor's BuildId differs from the bundled binary, the extension builds the supplied source with Unreal build tools; a C++ toolchain is required for that fallback. The separate **Export Jangan Landscape** button still prepares a manual heightmap/mask bundle. These project buttons create static environment projects, without mob spawns, combat or prototype UI.
-
-Select a **BSR** mob or character in the PK2 list, then choose **Export Mob + Animations to UE**. Select an existing `.uproject` with **Python Editor Script Plugin** enabled. Close that Unreal project before automatic import.
-
-The extension imports the resource into a temporary Blender scene, preserves its skeleton and skin weights, and exports the mesh plus each referenced animation. Content appears under `/Game/Silkroad/Characters/<character_name>`, with materials, textures and an `Animations` subfolder. The project's maps and descriptor are preserved. Repeated exports use a new folder rather than overwriting existing assets.
-
-If the target project is open, disable automatic import. Sources and `import_character.py` are prepared under the project's `SourceAssets/SilkroadCharacters` folder. Run the script in Unreal's Python console with `py "ABSOLUTE_PATH_TO_import_character.py"`. The script creates assets without changing the current level.
-
-The selected BSR must have meshes bound to exactly one skeleton. Only its referenced animations are included. A BSR without clips can still export its skeletal mesh. Multi-skeleton resources and unbound meshes produce an explicit error. This does not create NPC behavior, combat logic, an Animation Blueprint or automatic mob placement in the map.
+The profiles use the same supported archive and resource formats. On Windows the first file dialog suggests Silkroad/Data.pk2 for iSRO and SilkroadTR/Data.pk2 for TRSRO when present. See TEST_REPORT.md for the tested client resources.
 
 ## Error logs
 
@@ -73,4 +67,3 @@ blender --background --factory-startup --python tests/blender_e2e.py -- "GAME_DI
 blender --background --factory-startup --python tests/blender_bms_winding.py -- "SOURCE_BMS" "OUTPUT_DIRECTORY"
 ```
 
-Real-asset tests write results to `real_test_output`. See the [validation report](TEST_REPORT.md) and [Unreal transfer report](UE_TRANSFER_REPORT.md) for tested behavior and limits.
